@@ -110,6 +110,8 @@
 
 매일 갱신은 **공개 저장소 `Sungsoo0307/ai-credit`의 `main` 브랜치**에 직접 커밋·push합니다(https://github.com/Sungsoo0307/ai-credit). 공개 사이트는 이 저장소의 `main` 루트를 GitHub Pages로 배포합니다: https://sungsoo0307.github.io/ai-credit/
 
+**로컬 클론 위치**: 이 PC의 `%USERPROFILE%\Documents\ChatGPT\ai-credit` (PowerShell: `$env:USERPROFILE\Documents\ChatGPT\ai-credit`). 매일 갱신은 이 폴더에서 합니다. 폴더가 없으면 `git clone https://github.com/Sungsoo0307/ai-credit.git "$env:USERPROFILE\Documents\ChatGPT\ai-credit"` 로 만들고 아래 작성자 설정을 합니다. 비공개 저장소(ai-credit-compare)나 그 작업 폴더에서는 매일 갱신을 하지 않습니다.
+
 이 저장소의 모든 커밋 작성자는 GitHub noreply 주소로 고정합니다. 개인 이메일을 쓰지 않습니다. 작업 폴더에서 처음 한 번(또는 매번) 저장소 범위로 설정합니다:
 
 ```sh
