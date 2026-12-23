@@ -15,16 +15,16 @@
  * 화면은 오늘 날짜 기준으로 시작 전·종료 후 항목과 형식이 틀린 항목을 숨기고, 표시할 항목이 없으면 영역 전체를 숨깁니다.
  */
 window.AI_PROMOS = {
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-23",
   "promos": [
     {
       "service": "synthesia",
-      "title": "홀리데이 세일 — 첫 달 할인",
-      "summary": "신규 고객·무료 요금제에서 유료로 올리는 사용자 대상, 월 결제 첫 달 할인(예: Pro 첫 달 $49, 이후 월 $89).",
-      "start": "2026-12-09",
-      "end": "2026-12-21",
+      "title": "새해 행사 — 첫 달 할인",
+      "summary": "신규 고객·무료 요금제에서 유료로 올리는 사용자 대상, 월 결제 첫 달 할인(Pro 첫 달 $49 → 이후 월 $89, Starter 첫 달 $9 → 이후 월 $19). 기존 유료 구독자 제외.",
+      "start": "2026-12-22",
+      "end": "2027-01-11",
       "sourceUrl": "https://www.synthesia.io/pricing",
-      "checkedAt": "2026-12-20"
+      "checkedAt": "2026-12-23"
     },
     {
       "service": "elevenlabs",
@@ -38,11 +38,11 @@ window.AI_PROMOS = {
     {
       "service": "copilot",
       "title": "Microsoft 365 기간 한정 30% 할인",
-      "summary": "Microsoft 365 Personal 첫해 $69.99(정가 $99.99), Premium 첫 달 $13.99(정가 $19.99). 이후 정가로 자동 갱신, 1개월 체험과 중복 불가.",
+      "summary": "Microsoft 365 Personal 첫 달 $6.99·첫해 $69.99(정가 $9.99·$99.99), Premium 첫 달 $13.99·첫해 $139.99(정가 $19.99·$199.99). 이후 정가로 자동 갱신, 1개월 체험과 중복 불가.",
       "start": "",
       "end": "",
       "sourceUrl": "https://www.microsoft.com/en-us/microsoft-365/buy/compare-all-microsoft-365-products",
-      "checkedAt": "2026-12-20"
+      "checkedAt": "2026-12-23"
     },
     {
       "service": "firefly",
