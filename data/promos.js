@@ -15,7 +15,7 @@
  * 화면은 오늘 날짜 기준으로 시작 전·종료 후 항목과 형식이 틀린 항목을 숨기고, 표시할 항목이 없으면 영역 전체를 숨깁니다.
  */
 window.AI_PROMOS = {
-  "updatedAt": "2026-12-23",
+  "updatedAt": "2026-12-24",
   "promos": [
     {
       "service": "synthesia",
@@ -31,9 +31,18 @@ window.AI_PROMOS = {
       "title": "첫 달 $1",
       "summary": "Starter 첫 달 $1(이후 월 $6), Creator 첫 달 $11(이후 월 $22). 첫 달 혜택은 1회만 사용 가능.",
       "start": "",
-      "end": "2026-12-29",
+      "end": "2027-01-12",
       "sourceUrl": "https://elevenlabs.io/pricing",
-      "checkedAt": "2026-12-20"
+      "checkedAt": "2026-12-24"
+    },
+    {
+      "service": "pika",
+      "title": "Fish Audio S3 Pro 무료 사용",
+      "summary": "Free·Starter·Creator·Fancy 요금제에서 Fish Audio S3 Pro(음성 합성·받아쓰기)를 기간 한정 무료로 사용(Free는 하루 50회). 요금제 가격 할인은 아님.",
+      "start": "",
+      "end": "2026-12-31",
+      "sourceUrl": "https://pika.art/pricing",
+      "checkedAt": "2026-12-24"
     },
     {
       "service": "copilot",

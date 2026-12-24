@@ -9,9 +9,9 @@
  *   checkedAt : 이 값을 마지막으로 확인한 날 YYYY-MM-DD
  */
 window.AI_FX = {
-  "usdKrw": 1339.3,
-  "date": "2026-12-22",
-  "source": "서울 외환시장 원·달러 현물환 종가(오후 3시 30분), 아시아경제 보도",
-  "sourceUrl": "https://view.asiae.co.kr/article/2026122215364503609",
-  "checkedAt": "2026-12-23"
+  "usdKrw": 1338.9,
+  "date": "2026-12-23",
+  "source": "한국은행 경제통계시스템(ECOS) 원/달러 종가(오후 3시 30분)",
+  "sourceUrl": "https://ecos.bok.or.kr/",
+  "checkedAt": "2026-12-24"
 };
