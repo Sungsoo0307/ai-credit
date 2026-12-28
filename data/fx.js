@@ -9,9 +9,9 @@
  *   checkedAt : 이 값을 마지막으로 확인한 날 YYYY-MM-DD
  */
 window.AI_FX = {
-  "usdKrw": 1335.4,
-  "date": "2026-12-24",
+  "usdKrw": 1336.2,
+  "date": "2026-12-25",
   "source": "한국은행 경제통계시스템(ECOS) 원/달러 종가(오후 3시 30분)",
   "sourceUrl": "https://ecos.bok.or.kr/",
-  "checkedAt": "2026-12-25"
+  "checkedAt": "2026-12-28"
 };

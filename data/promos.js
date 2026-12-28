@@ -15,16 +15,16 @@
  * 화면은 오늘 날짜 기준으로 시작 전·종료 후 항목과 형식이 틀린 항목을 숨기고, 표시할 항목이 없으면 영역 전체를 숨깁니다.
  */
 window.AI_PROMOS = {
-  "updatedAt": "2026-12-24",
+  "updatedAt": "2026-12-28",
   "promos": [
     {
       "service": "synthesia",
       "title": "새해 행사 — 첫 달 할인",
-      "summary": "신규 고객·무료 요금제에서 유료로 올리는 사용자 대상, 월 결제 첫 달 할인(Pro 첫 달 $49 → 이후 월 $89, Starter 첫 달 $9 → 이후 월 $19). 기존 유료 구독자 제외.",
+      "summary": "신규 고객·무료 요금제에서 유료로 올리는 사용자 대상, 월 결제 첫 달 할인(Pro 첫 달 $19 → 이후 월 $89, Starter 첫 달 $14 → 이후 월 $29). 기존 유료 구독자 제외.",
       "start": "2026-12-22",
       "end": "2027-01-11",
       "sourceUrl": "https://www.synthesia.io/pricing",
-      "checkedAt": "2026-12-23"
+      "checkedAt": "2026-12-28"
     },
     {
       "service": "elevenlabs",
@@ -70,6 +70,15 @@ window.AI_PROMOS = {
       "end": "2027-03-31",
       "sourceUrl": "https://www.perplexity.ai/hub/partnerships-hp-consumer",
       "checkedAt": "2026-12-20"
+    },
+    {
+      "service": "perplexity",
+      "title": "Computer 보너스 크레딧 증정",
+      "summary": "기간 한정으로 Pro에 $40, Max에 $350 상당의 Computer 보너스 크레딧 증정. 종료일과 세부 조건은 페이지에 표시 없음.",
+      "start": "",
+      "end": "",
+      "sourceUrl": "https://www.perplexity.ai/pro",
+      "checkedAt": "2026-12-28"
     }
   ]
 };
