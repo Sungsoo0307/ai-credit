@@ -17,7 +17,7 @@
 3. 3절대로 환율을 확인하고 `data/fx.js`를 필요할 때만 고칩니다.
 4. 4절대로 요금표에 눈에 띄는 변경이 있는지 봅니다. 바뀌었으면 고치지 말고 보고에 적습니다(사람이 확인 후 반영).
 5. 다시 `node tools/check-data.js` → 문제 0건 확인. `index.html`을 브라우저로 열어 콘솔 오류가 없고 프로모션·원화가 보이는지 확인합니다.
-6. 바뀐 파일이 있을 때만 커밋하고 push합니다(5절).
+6. 바뀐 파일이 있을 때만 커밋하고 PR로 올립니다(5절). `main`에 직접 push하지 않습니다.
 
 ## 2. 프로모션·이벤트 — `data/promos.js`
 
@@ -106,9 +106,9 @@
 
 요금표는 구조가 복잡해 자동 실행이 고치지 않습니다. 2절에서 요금 페이지를 볼 때 **정가**(USD 월·연 가격, 기본 크레딧 수량)가 `data.js`와 다르면 고치지 말고 보고에 "서비스 · 요금제 · 화면 값 → 페이지 값 · 링크"로 적습니다. 사람이 반영할 때는 `data.js`의 해당 수치를 고치고 근거가 된 `sources[]`의 `checkedAt`을 갱신합니다. 모르는 값은 `null`로 두고 `evidence`에 `state: 'unknown'`과 이유를 적습니다(화면에 ‘미확인’으로 보이고 순위에서 빠짐). 형식이 틀린 값은 화면 ‘계산 기준’ 패널의 ‘데이터 검증 문제’에 나옵니다.
 
-## 5. 확인과 커밋
+## 5. 확인과 PR
 
-매일 갱신은 **공개 저장소 `Sungsoo0307/ai-credit`의 `main` 브랜치**에 직접 커밋·push합니다(https://github.com/Sungsoo0307/ai-credit). 공개 사이트는 이 저장소의 `main` 루트를 GitHub Pages로 배포합니다: https://sungsoo0307.github.io/ai-credit/
+모든 변경은 **공개 저장소 `Sungsoo0307/ai-credit`에 PR로 올립니다**(https://github.com/Sungsoo0307/ai-credit). `main`에 직접 push하지 않고, 자동 실행이 스스로 merge하지도 않습니다. 저장소 주인이 확인하고 합치라고 한 뒤에만 merge합니다. 공개 사이트는 이 저장소의 `main` 루트를 GitHub Pages로 배포합니다: https://sungsoo0307.github.io/ai-credit/
 
 **로컬 클론 위치**: 이 PC의 `%USERPROFILE%\Documents\ChatGPT\ai-credit` (PowerShell: `$env:USERPROFILE\Documents\ChatGPT\ai-credit`). 매일 갱신은 이 폴더에서 합니다. 폴더가 없으면 `git clone https://github.com/Sungsoo0307/ai-credit.git "$env:USERPROFILE\Documents\ChatGPT\ai-credit"` 로 만들고 아래 작성자 설정을 합니다. 비공개 저장소(ai-credit-compare)나 그 작업 폴더에서는 매일 갱신을 하지 않습니다.
 
@@ -121,17 +121,39 @@ git config user.email "56568357+Sungsoo0307@users.noreply.github.com"
 
 커밋 전에 `git config user.email`이 위 주소인지 확인합니다. 다르면 커밋하지 않습니다.
 
+매일 갱신은 `daily-update` 브랜치 하나와 열린 PR 하나만 씁니다. 아직 합치지 않은 매일 갱신 PR이 있으면 새로 만들지 않고 그 PR에 이어서 커밋합니다.
+
 ```sh
-git pull --ff-only                  # 최신 상태에서 시작
-node tools/check-data.js            # 문제 0건, 오늘 표시될 프로모션 목록 출력
-git status --short                  # 바뀐 파일이 없으면 여기서 끝(커밋하지 않음)
-git add data/promos.js data/fx.js   # 실제로 바뀐 파일만
-git commit -m "data: YYYY-MM-DD 프로모션·환율 갱신"
-git push origin main
+git fetch --prune origin
+gh pr list --head daily-update --state open --json number,url
+# 열린 PR이 없을 때: 최신 main에서 새로 시작
+git switch -C daily-update origin/main
+# 열린 PR이 있을 때: 그 브랜치에 최신 main을 합쳐 이어서 작업
+git switch -C daily-update origin/daily-update
+git merge --no-edit origin/main     # 충돌이 나면 중단하고 보고
 ```
 
-커밋 메시지 본문에 추가·삭제·변경한 프로모션(서비스·제목)과 환율 변경(이전 → 새 값, 기준일)을 한 줄씩 적습니다. 확인하지 못한 서비스(페이지 오류 등)도 본문에 적습니다. 커밋하는 파일에 로컬 경로, 개인 이메일, 비밀키·토큰이 없는지 확인합니다.
-GitHub Pages는 push 후 몇 분 안에 자동으로 다시 배포됩니다. 배포 뒤 공개 주소를 열어 바뀐 내용이 보이는지 확인합니다.
+2~4절대로 확인하고 고친 뒤:
+
+```sh
+node tools/check-data.js            # 문제 0건, 오늘 표시될 프로모션 목록 출력
+git status --short                  # 바뀐 파일이 없으면 여기서 끝(커밋·PR 없음)
+git add data/promos.js data/fx.js   # 실제로 바뀐 파일만
+git commit -m "data: YYYY-MM-DD 프로모션·환율 갱신"
+git push -u origin daily-update
+gh pr create --base main --head daily-update --title "YYYY-MM-DD 프로모션·환율 갱신" --body-file <본문 파일>
+# 이미 열린 PR이 있으면 create 대신: gh pr edit <번호> --title ... --body-file ...
+```
+
+열린 PR이 없는데 예전 `daily-update` 브랜치가 원격에 남아 push가 거절되면, 그 브랜치의 PR이 merge되었거나 닫혔는지 확인한 뒤 `git push origin --delete daily-update`로 지우고 다시 push합니다. 강제 push는 하지 않습니다.
+
+PR 본문에는 `main`과 비교해 추가·삭제·변경한 프로모션(서비스·제목·공식 페이지 링크)과 환율 변경(이전 → 새 값, 기준일)을 한 줄씩 적습니다. 확인하지 못한 서비스(페이지 오류 등)도 적습니다. 커밋과 PR 본문에 로컬 경로, 개인 이메일, 비밀키·토큰이 없는지 확인합니다.
+
+화면이나 요금표(`data.js`)를 고칠 때는 `daily-update`가 아닌 별도 브랜치와 별도 PR을 씁니다.
+
+### 합치기
+
+저장소 주인이 합치라고 하면 `gh pr merge <번호> --squash --delete-branch`로 합칩니다. GitHub Pages는 merge 후 몇 분 안에 자동으로 다시 배포됩니다. 배포 뒤 공개 주소를 열어 바뀐 내용이 보이는지 확인합니다.
 
 ## 6. 화면 동작(참고)
 
