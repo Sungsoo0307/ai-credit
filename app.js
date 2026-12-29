@@ -682,7 +682,7 @@
   }
 
   function build(st) {
-    var tab = st.tab, sub = tab === 'audio' ? st.sub : null, prof = st.task ? PROF[st.task] : null;
+    var tab = st.tab, sub = tab === 'audio' ? st.sub : null, prof = hasTask(st) ? PROF[st.task] : null;
     var all = computeRows(tab, sub, st.billing, prof), q = norm(st.q);
     var rows = q ? all.filter(function (r) { return rowHay(r).indexOf(q) >= 0; }) : all;
     var shown = st.only ? rows.filter(function (r) { return complete(r, !!prof); }) : rows.slice();
@@ -697,6 +697,21 @@
   }
 
   /* ───────────────────────── 상태(주소 #) ───────────────────────── */
+  /* 작업 조건: task = 작업 ID, ALL_TASK = ‘전체 조건(모델별 수량)’, '' = 아직 안 고름(→ 탭의 기본 작업).
+   * 기본 작업은 주소에 적지 않고, 전체 조건은 task=all 로 적습니다. 예전 링크의 task=작업ID 는 그대로 읽습니다. */
+  var ALL_TASK = 'all';
+  var DEFAULT_TASK = { image: 'img-t2i-1k', video: 'vid-720-5', tts: 'tts-gen-1000', music: 'music-gen-1min' };
+  function taskFits(id, tab, sub) {
+    var p = id ? PROF[id] : null;
+    return !!(p && !p._orphan && tab !== 'chat' && p.category === tab && (tab !== 'audio' || p.sub === sub));
+  }
+  function defaultTask(tab, sub) {
+    if (tab === 'chat') return '';
+    var id = DEFAULT_TASK[tab === 'audio' ? sub : tab];
+    return taskFits(id, tab, sub) ? id : ALL_TASK;
+  }
+  function hasTask(st) { return !!st.task && st.task !== ALL_TASK; }
+  function defaultSort(st) { return hasTask(st) ? 'unit-asc' : 'cost-asc'; }
   function defaults() {
     return { tab: 'chat', sub: 'tts', billing: 'monthly', task: '', sort: 'cost-asc', q: '', only: false, open: [], free: false, excl: false, basis: false };
   }
@@ -725,9 +740,9 @@
     if (TABS.indexOf(st.tab) < 0) st.tab = 'chat';
     if (st.sub !== 'tts' && st.sub !== 'music') st.sub = 'tts';
     if (!BILL_LABEL[st.billing]) st.billing = 'monthly';
-    var p = st.task ? PROF[st.task] : null;
-    if (!p || p._orphan || st.tab === 'chat' || p.category !== st.tab || (st.tab === 'audio' && p.sub !== st.sub)) st.task = '';
-    if (!SORTS[st.sort] || (!st.task && /^(unit|qty)/.test(st.sort))) st.sort = st.task ? 'unit-asc' : 'cost-asc';
+    if (st.tab === 'chat') st.task = '';
+    else if (st.task !== ALL_TASK && !taskFits(st.task, st.tab, st.sub)) st.task = defaultTask(st.tab, st.sub);
+    if (!SORTS[st.sort] || (!hasTask(st) && /^(unit|qty)/.test(st.sort))) st.sort = defaultSort(st);
     if (typeof st.q !== 'string') st.q = '';
     if (st.q.length > 100) st.q = st.q.slice(0, 100);
     st.open = uniq(arr(st.open).filter(function (x) { return typeof x === 'string' && x; })).slice(0, 30);
@@ -737,8 +752,8 @@
     if (st.tab !== 'chat') parts.push('tab=' + st.tab);
     if (st.tab === 'audio' && st.sub !== 'tts') parts.push('sub=' + st.sub);
     if (st.billing !== 'monthly') parts.push('bill=' + st.billing);
-    if (st.task) parts.push('task=' + encodeURIComponent(st.task));
-    if (st.sort !== (st.task ? 'unit-asc' : 'cost-asc')) parts.push('sort=' + st.sort);
+    if (st.task && st.task !== defaultTask(st.tab, st.sub)) parts.push('task=' + encodeURIComponent(st.task));
+    if (st.sort !== defaultSort(st)) parts.push('sort=' + st.sort);
     if (st.q) parts.push('q=' + encodeURIComponent(st.q));
     if (st.only) parts.push('only=1');
     if (st.open.length) parts.push('open=' + st.open.map(encodeURIComponent).join(','));
@@ -781,7 +796,7 @@
       var s = SRC[id];
       h += '<li>' + linkHtml(s.url, s.title || s.url) + ' <span class="sub">' + esc(s.section || '') + ' · 확인일 ' + esc(s.checkedAt || '없음') + '</span></li>';
     });
-    if (svc && svc.pricingUrl) h += '<li>' + linkHtml(svc.pricingUrl, svc.name + ' 공식 요금표(기획서 링크)') + '</li>';
+    if (svc && svc.pricingUrl) h += '<li>' + linkHtml(svc.pricingUrl, svc.name + ' 공식 요금표') + '</li>';
     return h + '</ul>';
   }
   function poolAmount(p) {
@@ -1023,7 +1038,7 @@
   function rowHtml(r, bestKeys, joint) {
     var open = state.open.indexOf(r.key) >= 0, did = safeId(r.key), best = own(bestKeys, r.key);
     var name = '<span class="svc">' + esc(r.svc.name) + '</span> ' + esc(r.plan.name) +
-      (own(PROMO_SVC, r.svc.id) ? ' <span class="promo-badge" title="이 서비스는 진행 중인 프로모션·이벤트가 있습니다(페이지 위 목록 참고)">행사 중</span>' : '');
+      (own(PROMO_SVC, r.svc.id) ? ' <span class="promo-badge" title="이 서비스는 진행 중인 행사가 있습니다(맨 위 행사 배너 참고)">행사 중</span>' : '');
     var sub = '';
     if (r.kind === 'ok') { name += ' · <span class="md">' + esc(r.model) + '</span>'; sub = settingsText(r.rule.settings); }
     else if (r.kind === 'excl') { name += ' · ' + esc(r.model); sub = '이 조건의 비교에서 제외'; }
@@ -1063,7 +1078,7 @@
     else {
       el.task.disabled = false;
       var opts = taskOptions(state), yes = opts.filter(function (o) { return o.n > 0; }), no = opts.filter(function (o) { return !o.n; });
-      th = '<option value=""' + (state.task ? '' : ' selected') + '>전체 조건 (모델별 수량)</option>';
+      th = '<option value="' + ALL_TASK + '"' + (hasTask(state) ? '' : ' selected') + '>전체 조건 (모델별 수량)</option>';
       if (yes.length) th += '<optgroup label="작업 조건 · 비교 가능한 서비스 수">' + yes.map(function (o) {
         return '<option value="' + esc(o.p.id) + '"' + (state.task === o.p.id ? ' selected' : '') + '>' + esc(profLabel(o.p)) + ' · ' + o.n + '곳</option>';
       }).join('') + '</optgroup>';
@@ -1075,7 +1090,7 @@
     if (th !== lastTaskHtml) { el.task.innerHTML = th; lastTaskHtml = th; }
     el.task.value = state.task || '';
 
-    var keys = (state.tab === 'chat' || !state.task) ? ['cost-asc', 'cost-desc', 'name-asc', 'name-desc', 'date-desc', 'date-asc']
+    var keys = (state.tab === 'chat' || !hasTask(state)) ? ['cost-asc', 'cost-desc', 'name-asc', 'name-desc', 'date-desc', 'date-asc']
       : ['unit-asc', 'unit-desc', 'qty-desc', 'qty-asc', 'cost-asc', 'cost-desc', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
     var sh = keys.map(function (k) { return '<option value="' + k + '"' + (k === state.sort ? ' selected' : '') + '>' + esc(sortLabel(k, model.prof)) + '</option>'; }).join('');
     if (sh !== lastSortHtml) { el.sort.innerHTML = sh; lastSortHtml = sh; }
@@ -1244,9 +1259,16 @@
   }
 
   /* 프로모션·이벤트: data/promos.js 의 항목 중 오늘(브라우저 날짜) 진행 중인 것만 보입니다.
-   * 종료일이 지났거나 시작일이 아직 안 된 항목, 형식이 틀린 항목은 숨깁니다. 하나도 없으면 영역 자체를 숨깁니다. */
+   * 종료일이 지났거나 시작일이 아직 안 된 항목, 형식이 틀린 항목은 숨깁니다. 하나도 없으면 영역 자체를 숨깁니다.
+   * 순서: 서비스 이용자 순위(data/popularity.js, 순위가 없는 서비스는 맨 뒤) → 같은 서비스는 종료일이 가까운 순(종료일 미공개는 뒤). */
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   function todayStr() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2); }
+  var POP_RANK = {};
+  (function () {
+    var R = window.AI_POPULARITY, order = R && Array.isArray(R.order) ? R.order : [];
+    order.forEach(function (id, i) { if (typeof id === 'string' && !own(POP_RANK, id)) POP_RANK[id] = i; });
+  })();
+  function popRank(id) { return own(POP_RANK, id) ? POP_RANK[id] : 1e6; }
   function activePromos(today) {
     var P = window.AI_PROMOS, list = P && Array.isArray(P.promos) ? P.promos : [];
     return list.filter(function (x) {
@@ -1255,26 +1277,177 @@
       if (x.end && (!DATE_RE.test(x.end) || x.end < today)) return false;
       return true;
     }).sort(function (a, b) {
+      var ra = popRank(a.service), rb = popRank(b.service);
+      if (ra !== rb) return ra - rb;
+      if (a.service !== b.service) return cmpStr(SVC[a.service].name, SVC[b.service].name);
       var ea = a.end || '9999-99-99', eb = b.end || '9999-99-99';
-      return ea < eb ? -1 : ea > eb ? 1 : cmpStr(SVC[a.service].name, SVC[b.service].name);
+      return ea < eb ? -1 : ea > eb ? 1 : cmpStr(a.title, b.title);
     });
   }
   var PROMOS = activePromos(todayStr());
   var PROMO_SVC = {};
   PROMOS.forEach(function (x) { PROMO_SVC[x.service] = (PROMO_SVC[x.service] || 0) + 1; });
+
+  /* 행사 배너: 한 번에 한 장씩 넘어가는 배너. 그림은 이 파일의 SVG와 CSS로만 그립니다(회사 로고·외부 이미지 없음).
+   * 서비스 색은 배경 그라데이션용이며, 흰 글자가 잘 읽히도록 어두운 색을 씁니다. */
+  var PROMO_ART = {
+    chatgpt: ['#0b6b55', '#10a37f'], claude: ['#8a3b1f', '#c8643f'], gemini: ['#2445a8', '#7b4fd6'], perplexity: ['#114e55', '#1f8a95'],
+    copilot: ['#164f9c', '#11867a'], midjourney: ['#1d2340', '#46508a'], ideogram: ['#26262c', '#5a4fa3'], leonardo: ['#3b1f73', '#7c3fc4'],
+    firefly: ['#8f1410', '#d9461b'], recraft: ['#7a2d10', '#c4541d'], runway: ['#1b1d22', '#4a5260'], pika: ['#7c1f55', '#c2397f'],
+    luma: ['#1c2a5a', '#3f63c4'], heygen: ['#3a2482', '#6b4fe0'], synthesia: ['#22307a', '#4a5fd8'], elevenlabs: ['#202124', '#575c66'],
+    murf: ['#4a1f78', '#8240c4'], typecast: ['#123f80', '#2f76d2'], suno: ['#7a2a12', '#c9542a'], aiva: ['#152a4a', '#2f5a8f']
+  };
+  function promoMotif(svc) {
+    var c = svc.categories[0], music = svc.subcategories.length === 1 && svc.subcategories[0] === 'music';
+    var o = '<svg class="pb-art" viewBox="0 0 200 140" aria-hidden="true" focusable="false">' +
+      '<circle cx="150" cy="30" r="62" fill="#fff" fill-opacity=".08"/><circle cx="40" cy="128" r="46" fill="#fff" fill-opacity=".07"/>';
+    if (c === 'chat') {
+      o += '<rect x="34" y="26" width="104" height="58" rx="16" fill="#fff" fill-opacity=".92"/><path d="M58 84 L50 104 L78 84Z" fill="#fff" fill-opacity=".92"/>' +
+        '<circle cx="66" cy="55" r="6" fill="currentColor"/><circle cx="86" cy="55" r="6" fill="currentColor"/><circle cx="106" cy="55" r="6" fill="currentColor"/>' +
+        '<rect x="104" y="74" width="72" height="42" rx="13" fill="#fff" fill-opacity=".35"/><path d="M160 116 L168 130 L146 116Z" fill="#fff" fill-opacity=".35"/>';
+    } else if (c === 'image') {
+      o += '<rect x="40" y="22" width="120" height="92" rx="10" fill="#fff" fill-opacity=".92"/><rect x="50" y="32" width="100" height="72" rx="5" fill="currentColor" fill-opacity=".25"/>' +
+        '<circle cx="126" cy="50" r="9" fill="#fff"/><path d="M50 104 L82 62 L104 88 L118 74 L150 104Z" fill="currentColor" fill-opacity=".75"/>' +
+        '<path d="M170 20 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4Z" fill="#fff"/><path d="M28 104 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z" fill="#fff" fill-opacity=".8"/>';
+    } else if (c === 'video') {
+      o += '<rect x="30" y="30" width="140" height="82" rx="12" fill="#fff" fill-opacity=".92"/>' +
+        '<rect x="30" y="30" width="140" height="14" rx="6" fill="currentColor" fill-opacity=".3"/><rect x="30" y="98" width="140" height="14" rx="6" fill="currentColor" fill-opacity=".3"/>' +
+        '<path d="M88 54 L120 71 L88 88Z" fill="currentColor"/>' +
+        '<g fill="#fff"><rect x="38" y="34" width="10" height="6" rx="2"/><rect x="58" y="34" width="10" height="6" rx="2"/><rect x="78" y="34" width="10" height="6" rx="2"/><rect x="98" y="34" width="10" height="6" rx="2"/><rect x="118" y="34" width="10" height="6" rx="2"/><rect x="138" y="34" width="10" height="6" rx="2"/><rect x="158" y="34" width="6" height="6" rx="2"/>' +
+        '<rect x="38" y="102" width="10" height="6" rx="2"/><rect x="58" y="102" width="10" height="6" rx="2"/><rect x="78" y="102" width="10" height="6" rx="2"/><rect x="98" y="102" width="10" height="6" rx="2"/><rect x="118" y="102" width="10" height="6" rx="2"/><rect x="138" y="102" width="10" height="6" rx="2"/><rect x="158" y="102" width="6" height="6" rx="2"/></g>';
+    } else if (music) {
+      o += '<g fill="#fff" fill-opacity=".92"><rect x="84" y="26" width="8" height="66" rx="3"/><rect x="134" y="16" width="8" height="66" rx="3"/><path d="M84 26 L142 16 L142 34 L84 44Z"/>' +
+        '<ellipse cx="76" cy="94" rx="16" ry="12"/><ellipse cx="126" cy="84" rx="16" ry="12"/></g>' +
+        '<path d="M30 70 q12 -24 24 0 t24 0" stroke="#fff" stroke-opacity=".5" stroke-width="5" fill="none" stroke-linecap="round"/>';
+    } else {
+      o += '<g fill="#fff">' + [10, 26, 44, 30, 58, 72, 52, 36, 64, 40, 24, 46, 30, 16].map(function (hgt, i) {
+        return '<rect x="' + (28 + i * 11) + '" y="' + (70 - hgt / 2) + '" width="7" height="' + hgt + '" rx="3.5" fill-opacity="' + (i % 3 === 0 ? '.55' : '.92') + '"/>';
+      }).join('') + '</g>';
+    }
+    return o + '</svg>';
+  }
+  var PB_DELAY = 6000;
+  var pb = { i: 0, n: 0, timer: 0, userPaused: false, hover: false, focus: false, list: false, reduce: false };
+  function promoPeriod(x) {
+    if (!x.start && !x.end) return '기간 미공개';
+    return (x.start ? esc(x.start) : '시작일 미공개') + ' ~ ' + (x.end ? esc(x.end) : '종료일 미공개');
+  }
   function renderPromos() {
     if (!el.promos) return;
+    pbStop();
     if (!PROMOS.length) { el.promos.hidden = true; el.promos.innerHTML = ''; return; }
-    var h = '<h2 id="promosTitle">진행 중인 프로모션·이벤트 <span class="sub-inline">' + PROMOS.length + '건</span></h2>' +
-      '<p class="sub">각 서비스 공식 페이지에서 확인한 기간 한정 행사입니다. 대상·조건은 출처에서 확인하세요. 할인가는 위 표의 정가 비교에 넣지 않습니다.</p><ul class="promo-list">';
-    PROMOS.forEach(function (x) {
-      var period = x.start || x.end ? (x.start ? esc(x.start) : '시작일 미공개') + ' ~ ' + (x.end ? esc(x.end) : '종료일 미공개') : '미공개';
-      h += '<li class="promo"><div class="promo-head"><b class="svc">' + esc(SVC[x.service].name) + '</b> <span class="promo-title">' + esc(x.title) + '</span></div>' +
-        (x.summary ? '<p class="promo-sum">' + esc(x.summary) + '</p>' : '') +
-        '<p class="promo-meta"><span>기간 ' + period + '</span> · <span>확인일 ' + esc(x.checkedAt) + '</span> · ' + linkHtml(x.sourceUrl, '공식 출처') + '</p></li>';
+    var n = PROMOS.length, multi = n > 1;
+    pb.n = n; if (pb.i >= n) pb.i = 0;
+    var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    pb.reduce = !!(mq && mq.matches);
+    var h = '<div class="pb-head"><h2 id="promosTitle">진행 중인 행사 <span class="sub-inline">' + n + '건</span></h2>';
+    if (multi) {
+      h += '<div class="pb-ctrl">' +
+        '<button type="button" class="pb-btn" data-pb="prev" aria-controls="pbTrack"><span aria-hidden="true">‹</span><span class="sr-only">이전 행사</span></button>' +
+        '<span class="pb-count" id="pbCount" aria-hidden="true"></span>' +
+        '<button type="button" class="pb-btn" data-pb="next" aria-controls="pbTrack"><span aria-hidden="true">›</span><span class="sr-only">다음 행사</span></button>' +
+        '<button type="button" class="pb-btn pb-play" data-pb="play" id="pbPlay"></button>' +
+        '<button type="button" class="btn btn-link pb-all" data-pb="list" aria-controls="pbTrack" aria-expanded="false">모두 보기</button>' +
+        '</div>';
+    }
+    h += '</div><div class="pb-view" id="pbView"><ul class="pb-track" id="pbTrack" aria-live="off">';
+    PROMOS.forEach(function (x, i) {
+      var svc = SVC[x.service], c = PROMO_ART[x.service] || ['#24324a', '#4a5f86'];
+      h += '<li class="pb-slide" role="group" aria-roledescription="행사" aria-label="' + (i + 1) + ' / ' + n + ': ' + esc(svc.name) + '" ' +
+        'style="--c1:' + c[0] + ';--c2:' + c[1] + ';color:' + c[0] + '">' + promoMotif(svc) +
+        '<div class="pb-text"><p class="pb-svc">' + esc(svc.name) + '</p>' +
+        '<h3 class="pb-title">' + esc(x.title) + '</h3>' +
+        (x.summary ? '<p class="pb-sum">' + esc(x.summary) + '</p>' : '') +
+        '<p class="pb-meta"><span>기간 ' + promoPeriod(x) + '</span><span>확인일 ' + esc(x.checkedAt) + '</span>' + linkHtml(x.sourceUrl, '공식 출처에서 대상·조건 보기') + '</p>' +
+        '</div></li>';
     });
-    el.promos.innerHTML = h + '</ul>';
+    h += '</ul></div><p class="pb-note">각 서비스 공식 페이지에서 확인한 기간 한정 행사입니다. 할인가는 아래 요금표의 정가 비교에 넣지 않습니다.</p>';
+    el.promos.innerHTML = h;
     el.promos.hidden = false;
+    if (multi) el.promos.setAttribute('aria-roledescription', '배너'); else el.promos.removeAttribute('aria-roledescription');
+    el.promos.classList.toggle('pb-single', !multi);
+    pbShow(pb.i, true);
+    pbSchedule();
+  }
+  function pbRunning() { return pb.n > 1 && !pb.list && !pb.reduce && !pb.userPaused && !pb.hover && !pb.focus && !document.hidden; }
+  function pbStop() { if (pb.timer) { clearTimeout(pb.timer); pb.timer = 0; } }
+  function pbSchedule() {
+    pbStop();
+    var track = document.getElementById('pbTrack'), play = document.getElementById('pbPlay');
+    if (track) track.setAttribute('aria-live', pbRunning() ? 'off' : 'polite');
+    if (play) {
+      var paused = pb.userPaused || pb.reduce;
+      play.innerHTML = '<span aria-hidden="true">' + (paused ? '▶' : '❚❚') + '</span><span class="sr-only">' + (paused ? '자동 넘김 켜기' : '자동 넘김 멈추기') + '</span>';
+      play.title = paused ? '자동 넘김 켜기' : '자동 넘김 멈추기';
+      play.hidden = pb.list;
+    }
+    if (pbRunning()) pb.timer = setTimeout(function () { pbShow(pb.i + 1); pbSchedule(); }, PB_DELAY);
+  }
+  function pbShow(i, instant) {
+    var track = document.getElementById('pbTrack');
+    if (!track || !pb.n) return;
+    pb.i = (i % pb.n + pb.n) % pb.n;
+    var slides = track.children;
+    if (instant) track.classList.add('pb-instant');
+    track.style.transform = pb.list ? '' : 'translateX(' + (-100 * pb.i) + '%)';
+    if (instant) { void track.offsetWidth; track.classList.remove('pb-instant'); }
+    for (var k = 0; k < slides.length; k++) {
+      var on = pb.list || k === pb.i;
+      if (on) { slides[k].removeAttribute('aria-hidden'); slides[k].inert = false; }
+      else { slides[k].setAttribute('aria-hidden', 'true'); slides[k].inert = true; }
+    }
+    var cnt = document.getElementById('pbCount');
+    if (cnt) cnt.textContent = (pb.i + 1) + ' / ' + pb.n;
+  }
+  function pbList(on) {
+    pb.list = on;
+    el.promos.classList.toggle('pb-listmode', on);
+    var b = el.promos.querySelector('[data-pb="list"]');
+    if (b) { b.setAttribute('aria-expanded', on ? 'true' : 'false'); b.textContent = on ? '배너로 보기' : '모두 보기'; }
+    Array.prototype.forEach.call(el.promos.querySelectorAll('[data-pb="prev"],[data-pb="next"],#pbCount'), function (x) { x.hidden = on; });
+    pbShow(pb.i, true);
+    pbSchedule();
+  }
+  if (el.promos) {
+    el.promos.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-pb]') : null;
+      if (!b) return;
+      var a = b.getAttribute('data-pb');
+      if (a === 'prev') pbShow(pb.i - 1);
+      else if (a === 'next') pbShow(pb.i + 1);
+      else if (a === 'play') { if (pb.reduce) { pb.reduce = false; pb.userPaused = false; } else pb.userPaused = !pb.userPaused; }
+      else if (a === 'list') pbList(!pb.list);
+      pbSchedule();
+    });
+    el.promos.addEventListener('mouseenter', function () { pb.hover = true; pbSchedule(); });
+    el.promos.addEventListener('mouseleave', function () { pb.hover = false; pbSchedule(); });
+    el.promos.addEventListener('focusin', function () { pb.focus = true; pbSchedule(); });
+    el.promos.addEventListener('focusout', function (e) { if (!e.relatedTarget || !el.promos.contains(e.relatedTarget)) { pb.focus = false; pbSchedule(); } });
+    document.addEventListener('visibilitychange', pbSchedule);
+    // 휴대폰 밀기: 가로로 40px 넘게 밀면 이전·다음. 세로 스크롤은 그대로 둔다(CSS touch-action: pan-y)
+    var tx = null, ty = 0, tdx = 0;
+    el.promos.addEventListener('touchstart', function (e) {
+      if (pb.list || pb.n < 2 || !e.target.closest('#pbView')) return;
+      tx = e.touches[0].clientX; ty = e.touches[0].clientY; tdx = 0;
+      pb.hover = true; pbSchedule();
+    }, { passive: true });
+    el.promos.addEventListener('touchmove', function (e) {
+      if (tx == null) return;
+      var dx = e.touches[0].clientX - tx, dy = e.touches[0].clientY - ty;
+      if (Math.abs(dx) < Math.abs(dy)) return;
+      tdx = dx;
+      var track = document.getElementById('pbTrack');
+      if (track) { track.classList.add('pb-instant'); track.style.transform = 'translateX(calc(' + (-100 * pb.i) + '% + ' + Math.round(dx) + 'px))'; }
+    }, { passive: true });
+    el.promos.addEventListener('touchend', function () {
+      if (tx == null) return;
+      var track = document.getElementById('pbTrack');
+      if (track) track.classList.remove('pb-instant');
+      var d = tdx; tx = null; tdx = 0; pb.hover = false;
+      pbShow(d <= -40 ? pb.i + 1 : d >= 40 ? pb.i - 1 : pb.i);
+      pbSchedule();
+    });
+    el.promos.addEventListener('touchcancel', function () { tx = null; tdx = 0; pb.hover = false; pbShow(pb.i); pbSchedule(); });
   }
 
   function render() {
@@ -1291,16 +1464,25 @@
 
   /* ───────────────────────── 조작 ───────────────────────── */
   function focusTab() { var b = document.getElementById('tab-' + state.tab); if (b) b.focus(); }
+  // 탭·음성 종류를 바꾸면 그쪽의 기본 작업으로. 정렬은 사용자가 따로 고른 것(이름·확인일 등)만 유지하고, 기본 정렬이었으면 새 작업의 기본 정렬로
+  function switchScope(tab, sub) {
+    var keepSort = state.sort !== defaultSort(state) && !/^(unit|qty)/.test(state.sort);
+    state.tab = tab; if (sub) state.sub = sub;
+    state.task = ''; state.open = [];
+    if (!keepSort) state.sort = '';
+  }
   function setTab(t, focus) {
     if (t !== state.tab) {
-      state.tab = t; state.task = ''; state.open = [];
-      if (/^(unit|qty)/.test(state.sort)) state.sort = 'cost-asc';
+      switchScope(t, null);
       render();
     }
     if (focus) focusTab();
   }
+  // 초기화: 지금 보는 탭(음성은 종류까지)은 그대로 두고 검색·정렬·결제·작업을 처음 상태(기본 작업)로
   function resetAll() {
+    var tab = state.tab, sub = state.sub;
     state = defaults();
+    state.tab = tab; state.sub = sub; state.sort = '';
     el.q.value = '';
     render();
     window.scrollTo(0, 0);
@@ -1330,14 +1512,13 @@
   el.subBar.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-sub]') : null;
     if (!b || b.getAttribute('data-sub') === state.sub) return;
-    state.sub = b.getAttribute('data-sub'); state.task = ''; state.open = [];
-    if (/^(unit|qty)/.test(state.sort)) state.sort = 'cost-asc';
+    switchScope(state.tab, b.getAttribute('data-sub'));
     render();
   });
   el.q.addEventListener('input', function () { state.q = el.q.value; state.open = []; render(); });
   el.task.addEventListener('change', function () {
-    state.task = el.task.value; state.open = [];
-    if (state.task) state.sort = 'unit-asc';
+    state.task = el.task.value || ALL_TASK; state.open = [];
+    if (hasTask(state)) state.sort = 'unit-asc';
     else if (/^(unit|qty)/.test(state.sort)) state.sort = 'cost-asc';
     render();
   });
@@ -1380,8 +1561,7 @@
     } else if (act === 'focus-task') el.task.focus();
     else if (act === 'goto-table') { el.results.scrollIntoView({ block: 'start' }); el.tableWrap.focus({ preventScroll: true }); }
     else if (act === 'goto-tab') {
-      state.tab = b.getAttribute('data-tab'); if (b.getAttribute('data-sub')) state.sub = b.getAttribute('data-sub');
-      state.task = ''; state.open = []; if (/^(unit|qty)/.test(state.sort)) state.sort = 'cost-asc';
+      switchScope(b.getAttribute('data-tab'), b.getAttribute('data-sub') || null);
       render(); focusTab();
     }
   });

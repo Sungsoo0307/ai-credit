@@ -1,5 +1,5 @@
 // 데이터 점검: node tools/check-data.js [YYYY-MM-DD]
-// data/fx.js 와 data/promos.js 가 엄격한 JSON 형식인지, 필드가 맞는지 확인하고 오늘 화면에 나올 프로모션을 출력합니다.
+// data/fx.js, data/promos.js, data/popularity.js 가 엄격한 JSON 형식인지, 필드가 맞는지 확인하고 오늘 화면에 나올 프로모션을 출력합니다.
 // 문제가 있으면 종료 코드 1. 외부 패키지·네트워크를 쓰지 않습니다.
 'use strict';
 const fs = require('fs');
@@ -55,6 +55,24 @@ if (P) {
   console.log('프로모션: 전체 ' + (P.promos || []).length + '건, ' + today + ' 화면 표시 ' + active.length + '건, 종료됨 ' + expired.length + '건');
   active.forEach(x => console.log('  - ' + x.service + ': ' + x.title + ' (' + (x.start || '?') + ' ~ ' + (x.end || '?') + ')'));
   expired.forEach(x => console.log('  (종료) ' + x.service + ': ' + x.title + ' — ' + x.end));
+}
+
+// 행사 배너 순서용 이용자 순위(data/popularity.js): 서비스 ID만, 중복 없이
+const R = readJson('data/popularity.js', 'AI_POPULARITY');
+if (R) {
+  if (!DATE.test(R.checkedAt || '')) errors.push('popularity.checkedAt 형식 오류');
+  if (!R.metric) errors.push('popularity.metric 비어 있음');
+  if (!Array.isArray(R.order)) errors.push('popularity.order 는 배열');
+  else {
+    const seen = new Set();
+    R.order.forEach(id => {
+      if (!services.has(id)) errors.push('popularity.order 서비스 ID 오류: ' + id);
+      if (seen.has(id)) errors.push('popularity.order 중복: ' + id);
+      seen.add(id);
+    });
+    const missing = [...services].filter(id => !seen.has(id));
+    console.log('이용자 순위: ' + R.order.length + '개 서비스 (' + R.checkedAt + ' 확인)' + (missing.length ? ', 순위 없음(배너 맨 뒤): ' + missing.join(', ') : ''));
+  }
 }
 
 if (errors.length) { console.error('문제 ' + errors.length + '건:\n  ' + errors.join('\n  ')); process.exit(1); }
