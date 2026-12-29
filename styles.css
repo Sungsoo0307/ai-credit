@@ -259,8 +259,9 @@ li .krw, dd .krw, p .krw, div > .krw, .sub .krw { display: inline; margin-left: 
   dl.kv { grid-template-columns: 1fr; }
   tr.detail > td { padding-left: 16px; }
   .pb-slide { padding: 14px 16px; gap: 10px; min-height: 0; align-items: flex-start; }
-  .pb-art { position: absolute; right: -14px; top: 6px; width: 120px; opacity: .45; margin: 0; }
-  .pb-svc { font-size: 23px; padding-right: 64px; }
+  /* 휴대폰: 그림을 작게 줄여 서비스 이름 줄 오른쪽에만 둔다(제목·내용과 겹치지 않게) */
+  .pb-art { position: absolute; right: 12px; top: 10px; width: 44px; opacity: .9; margin: 0; }
+  .pb-svc { font-size: 23px; padding-right: 52px; }
   .pb-title { font-size: 16px; }
   .pb-sum { -webkit-line-clamp: 3; line-clamp: 3; font-size: 13px; }
   .pb-meta { gap: 0 12px; }
