@@ -11,6 +11,7 @@ AI 서비스 20개의 요금과 크레딧을 한 화면에서 비교하는 정�
 | `index.html`, `styles.css`, `app.js` | 화면과 기능 |
 | `data.js` | 서비스별 요금·크레딧과 근거 |
 | `data/fx.js`, `data/promos.js` | 환율, 행사 |
+| `data/popularity.js` | 서비스 이용자 순위(행사 배너 순서·인기순 정렬, 매일 갱신 대상 아님) |
 | `tools/check-data.js` | 데이터 검사 |
 | `UPDATE.md` | 매일 갱신 절차 |
 
