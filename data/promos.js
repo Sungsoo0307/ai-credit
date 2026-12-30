@@ -15,7 +15,7 @@
  * 화면은 오늘 날짜 기준으로 시작 전·종료 후 항목과 형식이 틀린 항목을 숨기고, 표시할 항목이 없으면 영역 전체를 숨깁니다.
  */
 window.AI_PROMOS = {
-  "updatedAt": "2026-12-28",
+  "updatedAt": "2026-12-30",
   "promos": [
     {
       "service": "synthesia",
@@ -25,6 +25,15 @@ window.AI_PROMOS = {
       "end": "2027-01-11",
       "sourceUrl": "https://www.synthesia.io/pricing",
       "checkedAt": "2026-12-28"
+    },
+    {
+      "service": "synthesia",
+      "title": "Syren 전용 무료 크레딧 증정",
+      "summary": "AI 영상 에이전트 Syren에서만 쓰는 무료 크레딧을 기간 한정 증정(Basic 1,000, Starter·Pro 1,500). 받은 뒤 1개월간 유효하고 이후에는 일반 크레딧 차감. 종료일은 페이지에 표시 없음.",
+      "start": "",
+      "end": "",
+      "sourceUrl": "https://www.synthesia.io/pricing",
+      "checkedAt": "2026-12-30"
     },
     {
       "service": "elevenlabs",
