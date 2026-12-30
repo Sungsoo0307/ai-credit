@@ -546,7 +546,9 @@
   function rowHay(r) {
     if (r._hay != null) return r._hay;
     var parts = [svcHay(r.svc), r.plan.name, r.model || ''];
-    (r.items || []).forEach(function (x) { parts.push(x.model); });
+    // 접힌 줄에서 숨긴 부가 설정(해상도·키프레임 등)으로도 찾을 수 있게 검색어 대상에 넣는다
+    if (r.rule) parts.push(settingsText(r.rule.settings));
+    (r.items || []).forEach(function (x) { parts.push(x.model, settingsText(x.rule.settings)); });
     (r.rules || []).forEach(function (x) { parts.push(x.model); });
     r._hay = norm(parts.join(' '));
     return r._hay;
@@ -554,7 +556,7 @@
   var SORTS = {
     'cost-asc': ['cost', 1], 'cost-desc': ['cost', -1], 'name-asc': ['name', 1], 'name-desc': ['name', -1],
     'date-desc': ['date', -1], 'date-asc': ['date', 1], 'unit-asc': ['unit', 1], 'unit-desc': ['unit', -1],
-    'qty-desc': ['qty', -1], 'qty-asc': ['qty', 1]
+    'qty-desc': ['qty', -1], 'qty-asc': ['qty', 1], 'pop': ['pop', 1]
   };
   var DEFAULT_DIR = { name: 1, cost: 1, unit: 1, qty: -1, date: -1 };
   function sortLabel(key, prof) {
@@ -562,7 +564,7 @@
     return {
       'cost-asc': '월 비용 낮은 순', 'cost-desc': '월 비용 높은 순', 'name-asc': '서비스 이름순', 'name-desc': '서비스 이름 역순',
       'date-desc': '확인일 최근 순', 'date-asc': '확인일 오래된 순', 'unit-asc': u + ' 낮은 순', 'unit-desc': u + ' 높은 순',
-      'qty-desc': '완성 수량 많은 순', 'qty-asc': '완성 수량 적은 순'
+      'qty-desc': '완성 수량 많은 순', 'qty-asc': '완성 수량 적은 순', 'pop': '서비스 인기순'
     }[key] || key;
   }
   var KIND_RANK = { chat: 0, plan: 0, ok: 0, excl: 1, norule: 2 };
@@ -581,6 +583,15 @@
   function sortRows(rows, sort, task) {
     var def = SORTS[sort] || SORTS['cost-asc'], field = def[0], dir = def[1];
     rows.sort(function (a, b) {
+      // 서비스 인기순: data/popularity.js 순위(없는 서비스는 뒤) → 같은 서비스 안에서는 월 비용 낮은 순, 가격 미확인은 그 서비스 안에서 뒤
+      if (field === 'pop') {
+        var pa = popRank(a.svc.id), pb2 = popRank(b.svc.id);
+        if (pa !== pb2) return pa - pb2;
+        if (a.svc.id !== b.svc.id) return cmpStr(a.svc.name, b.svc.name);
+        var ma = a.pi.status === 'ok' ? a.pi.monthly : null, mb = b.pi.status === 'ok' ? b.pi.monthly : null;
+        if (!ma !== !mb) return ma ? -1 : 1;
+        return (ma && mb ? cmpFrac(ma, mb) : 0) || tieBreak(a, b);
+      }
       if (field === 'name') return dir * cmpStr(a.svc.name, b.svc.name) || tieBreak(a, b);
       if (field === 'date') {
         if (!a.checkedAt || !b.checkedAt) return (!a.checkedAt && !b.checkedAt) ? tieBreak(a, b) : (a.checkedAt ? -1 : 1);
@@ -693,7 +704,28 @@
     m.other = (q && !rows.length) ? otherTabs(q, st) : [];
     m.byKey = {};
     rows.forEach(function (r) { m.byKey[r.key] = r; });
+    m.diff = diffLabels(all);
     return m;
+  }
+  /* 접힌 줄에는 부가 설정(작업·종류·해상도 등)을 보이지 않는다. 다만 같은 요금제·같은 모델 이름의 줄이 여럿이면
+   * 서로 다른 설정만 짧게 남겨 구분한다(예: 키프레임 사용 / 미사용). 전체 설정은 펼친 상세에 있다. */
+  function diffLabels(rows) {
+    var groups = {}, out = {};
+    rows.forEach(function (r) { if (r.kind === 'ok') push(groups, r.plan.id + '|' + r.model, r); });
+    Object.keys(groups).forEach(function (g) {
+      var list = groups[g];
+      if (list.length < 2) return;
+      var keys = SETTING_ORDER.filter(function (k) {
+        var seen = {};
+        list.forEach(function (r) { seen[JSON.stringify(r.rule.settings[k] == null ? null : r.rule.settings[k])] = 1; });
+        return Object.keys(seen).length > 1;
+      });
+      list.forEach(function (r) {
+        var s = r.rule.settings, bits = keys.map(function (k) { return KEY_LABEL[k] + ' ' + (s[k] == null ? '미명시' : valText(k, s[k])); });
+        out[r.key] = bits.length ? bits.join(' · ') : (r.rule.notes || r.rule.id);
+      });
+    });
+    return out;
   }
 
   /* ───────────────────────── 상태(주소 #) ───────────────────────── */
@@ -1040,7 +1072,7 @@
     var name = '<span class="svc">' + esc(r.svc.name) + '</span> ' + esc(r.plan.name) +
       (own(PROMO_SVC, r.svc.id) ? ' <span class="promo-badge" title="이 서비스는 진행 중인 행사가 있습니다(맨 위 행사 배너 참고)">행사 중</span>' : '');
     var sub = '';
-    if (r.kind === 'ok') { name += ' · <span class="md">' + esc(r.model) + '</span>'; sub = settingsText(r.rule.settings); }
+    if (r.kind === 'ok') { name += ' · <span class="md">' + esc(r.model) + '</span>'; sub = own(model.diff, r.key) ? model.diff[r.key] : ''; }
     else if (r.kind === 'excl') { name += ' · ' + esc(r.model); sub = '이 조건의 비교에서 제외'; }
     else if (r.kind === 'norule') sub = '이 작업 조건의 차감 항목 없음';
     var h = '<tr class="r r-' + r.kind + (best ? ' best' : '') + '" data-key="' + esc(r.key) + '">';
@@ -1090,8 +1122,8 @@
     if (th !== lastTaskHtml) { el.task.innerHTML = th; lastTaskHtml = th; }
     el.task.value = state.task || '';
 
-    var keys = (state.tab === 'chat' || !hasTask(state)) ? ['cost-asc', 'cost-desc', 'name-asc', 'name-desc', 'date-desc', 'date-asc']
-      : ['unit-asc', 'unit-desc', 'qty-desc', 'qty-asc', 'cost-asc', 'cost-desc', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
+    var keys = (state.tab === 'chat' || !hasTask(state)) ? ['cost-asc', 'cost-desc', 'pop', 'name-asc', 'name-desc', 'date-desc', 'date-asc']
+      : ['unit-asc', 'unit-desc', 'qty-desc', 'qty-asc', 'cost-asc', 'cost-desc', 'pop', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
     var sh = keys.map(function (k) { return '<option value="' + k + '"' + (k === state.sort ? ' selected' : '') + '>' + esc(sortLabel(k, model.prof)) + '</option>'; }).join('');
     if (sh !== lastSortHtml) { el.sort.innerHTML = sh; lastSortHtml = sh; }
     el.sort.value = state.sort;
@@ -1172,10 +1204,14 @@
       { key: p ? 'unit' : null, label: p ? unitHead(p) : tabUnitHead(state.tab), cls: 'num c-unit' },
       { key: 'date', label: '확인일', cls: 'c-date' }
     ];
+    var popOn = cur[0] === 'pop';
     el.thead.innerHTML = '<tr>' + cols.map(function (c) {
       var on = c.key && cur[0] === c.key;
-      var aria = on ? ' aria-sort="' + (cur[1] > 0 ? 'ascending' : 'descending') + '"' : '';
-      var inner = c.key ? '<button type="button" class="sorth" data-sort="' + c.key + '">' + esc(c.label) + '<span class="arrow" aria-hidden="true">' + (on ? (cur[1] > 0 ? '▲' : '▼') : '↕') + '</span></button>' : esc(c.label);
+      // 서비스 인기순은 이름 칸에 ‘인기순’으로 표시(오름·내림이 아닌 정렬이라 aria-sort="other")
+      var pop = popOn && c.key === 'name';
+      var aria = on ? ' aria-sort="' + (cur[1] > 0 ? 'ascending' : 'descending') + '"' : pop ? ' aria-sort="other"' : '';
+      var inner = c.key ? '<button type="button" class="sorth" data-sort="' + c.key + '">' + esc(c.label) +
+        (pop ? '<span class="arrow pop-mark">인기순</span>' : '<span class="arrow" aria-hidden="true">' + (on ? (cur[1] > 0 ? '▲' : '▼') : '↕') + '</span>') + '</button>' : esc(c.label);
       return '<th scope="col" class="' + c.cls + '"' + aria + '>' + inner + '</th>';
     }).join('') + '</tr>';
     var bestKeys = {}, joint = false;
@@ -1328,43 +1364,62 @@
   }
   var PB_DELAY = 6000;
   var pb = { i: 0, n: 0, timer: 0, userPaused: false, hover: false, focus: false, list: false, reduce: false };
+  var PB_MAX_ITEMS = 2; // 배너 한 장에 보이는 같은 서비스 행사 수(넘으면 ‘모두 보기’)
   function promoPeriod(x) {
     if (!x.start && !x.end) return '기간 미공개';
-    return (x.start ? esc(x.start) : '시작일 미공개') + ' ~ ' + (x.end ? esc(x.end) : '종료일 미공개');
+    return '기간 ' + (x.start ? esc(x.start) : '시작일 미공개') + ' ~ ' + (x.end ? esc(x.end) : '종료일 미공개');
   }
   function renderPromos() {
     if (!el.promos) return;
     pbStop();
     if (!PROMOS.length) { el.promos.hidden = true; el.promos.innerHTML = ''; return; }
-    var n = PROMOS.length, multi = n > 1;
+    // 같은 서비스의 행사는 배너 한 장으로 합친다(PROMOS가 이미 서비스 순위 → 종료일 순이라 처음 나온 순서를 그대로 씀)
+    var groups = [], gi = {};
+    PROMOS.forEach(function (x) {
+      if (!own(gi, x.service)) { gi[x.service] = groups.length; groups.push({ svc: SVC[x.service], items: [] }); }
+      groups[gi[x.service]].items.push(x);
+    });
+    var n = groups.length, multi = n > 1;
+    var hasMore = groups.some(function (g) { return g.items.length > PB_MAX_ITEMS; });
     pb.n = n; if (pb.i >= n) pb.i = 0;
     var mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     pb.reduce = !!(mq && mq.matches);
-    var h = '<div class="pb-head"><h2 id="promosTitle">진행 중인 행사 <span class="sub-inline">' + n + '건</span></h2>';
-    if (multi) {
-      h += '<div class="pb-ctrl">' +
-        '<button type="button" class="pb-btn" data-pb="prev" aria-controls="pbTrack"><span aria-hidden="true">‹</span><span class="sr-only">이전 행사</span></button>' +
+    var h = '<div class="pb-head"><h2 id="promosTitle">진행 중인 행사 <span class="sub-inline">' + PROMOS.length + '건' +
+      (n !== PROMOS.length ? ' · 서비스 ' + n + '곳' : '') + '</span></h2>';
+    if (multi || hasMore) {
+      h += '<div class="pb-ctrl">';
+      if (multi) h += '<button type="button" class="pb-btn" data-pb="prev" aria-controls="pbTrack"><span aria-hidden="true">‹</span><span class="sr-only">이전 배너</span></button>' +
         '<span class="pb-count" id="pbCount" aria-hidden="true"></span>' +
-        '<button type="button" class="pb-btn" data-pb="next" aria-controls="pbTrack"><span aria-hidden="true">›</span><span class="sr-only">다음 행사</span></button>' +
-        '<button type="button" class="pb-btn pb-play" data-pb="play" id="pbPlay"></button>' +
-        '<button type="button" class="btn btn-link pb-all" data-pb="list" aria-controls="pbTrack" aria-expanded="false">모두 보기</button>' +
-        '</div>';
+        '<button type="button" class="pb-btn" data-pb="next" aria-controls="pbTrack"><span aria-hidden="true">›</span><span class="sr-only">다음 배너</span></button>' +
+        '<button type="button" class="pb-btn pb-play" data-pb="play" id="pbPlay"></button>';
+      h += '<button type="button" class="btn btn-link pb-all" data-pb="list" aria-controls="pbTrack" aria-expanded="false">모두 보기</button></div>';
     }
     h += '</div><div class="pb-view" id="pbView"><ul class="pb-track" id="pbTrack" aria-live="off">';
-    PROMOS.forEach(function (x, i) {
-      var svc = SVC[x.service], c = PROMO_ART[x.service] || ['#24324a', '#4a5f86'];
-      h += '<li class="pb-slide" role="group" aria-roledescription="행사" aria-label="' + (i + 1) + ' / ' + n + ': ' + esc(svc.name) + '" ' +
+    groups.forEach(function (g, i) {
+      var svc = g.svc, c = PROMO_ART[svc.id] || ['#24324a', '#4a5f86'], k = g.items.length;
+      h += '<li class="pb-slide' + (k > 1 ? ' pb-multi' : '') + '" role="group" aria-roledescription="배너" aria-label="' + (i + 1) + ' / ' + n + ': ' + esc(svc.name) + (k > 1 ? ', 행사 ' + k + '건' : '') + '" ' +
         'style="--c1:' + c[0] + ';--c2:' + c[1] + ';color:' + c[0] + '">' + promoMotif(svc) +
-        '<div class="pb-text"><p class="pb-svc">' + esc(svc.name) + '</p>' +
-        '<h3 class="pb-title">' + esc(x.title) + '</h3>' +
-        (x.summary ? '<p class="pb-sum">' + esc(x.summary) + '</p>' : '') +
-        '<p class="pb-meta"><span>기간 ' + promoPeriod(x) + '</span><span>확인일 ' + esc(x.checkedAt) + '</span>' + linkHtml(x.sourceUrl, '공식 출처에서 대상·조건 보기') + '</p>' +
-        '</div></li>';
+        '<div class="pb-text"><p class="pb-svc">' + esc(svc.name) + (k > 1 ? ' <span class="pb-n">행사 ' + k + '건</span>' : '') + '</p>';
+      if (k === 1) {
+        var x = g.items[0];
+        h += '<h3 class="pb-title">' + esc(x.title) + '</h3>' +
+          (x.summary ? '<p class="pb-sum">' + esc(x.summary) + '</p>' : '') +
+          '<p class="pb-meta"><span>' + promoPeriod(x) + '</span><span>확인일 ' + esc(x.checkedAt) + '</span>' + linkHtml(x.sourceUrl, '공식 출처에서 대상·조건 보기') + '</p>';
+      } else {
+        // 한 장 안에서 행사마다 칸을 나눔. 배너에서는 앞의 PB_MAX_ITEMS건만, 나머지는 ‘모두 보기’에서
+        h += '<ol class="pb-items">' + g.items.map(function (x, j) {
+          return '<li class="pb-item' + (j >= PB_MAX_ITEMS ? ' pb-extra' : '') + '"><h3 class="pb-ititle">' + esc(x.title) + '</h3>' +
+            (x.summary ? '<p class="pb-isum">' + esc(x.summary) + '</p>' : '') +
+            '<p class="pb-meta"><span>' + promoPeriod(x) + '</span><span class="pb-chk">확인일 ' + esc(x.checkedAt) + '</span>' + linkHtml(x.sourceUrl, '공식 출처') + '</p></li>';
+        }).join('') + '</ol>';
+        if (k > PB_MAX_ITEMS) h += '<button type="button" class="pb-more" data-pb="list">이 서비스 행사 ' + (k - PB_MAX_ITEMS) + '건 더 · 모두 보기</button>';
+      }
+      h += '</div></li>';
     });
     h += '</ul></div><p class="pb-note">각 서비스 공식 페이지에서 확인한 기간 한정 행사입니다. 할인가는 아래 요금표의 정가 비교에 넣지 않습니다.</p>';
     el.promos.innerHTML = h;
     el.promos.hidden = false;
-    if (multi) el.promos.setAttribute('aria-roledescription', '배너'); else el.promos.removeAttribute('aria-roledescription');
+    if (multi) el.promos.setAttribute('aria-roledescription', '배너 모음'); else el.promos.removeAttribute('aria-roledescription');
     el.promos.classList.toggle('pb-single', !multi);
     pbShow(pb.i, true);
     pbSchedule();
@@ -1478,11 +1533,12 @@
     }
     if (focus) focusTab();
   }
-  // 초기화: 지금 보는 탭(음성은 종류까지)은 그대로 두고 검색·정렬·결제·작업을 처음 상태(기본 작업)로
+  // 초기화: 지금 보는 탭(음성은 종류까지)은 그대로 두고 검색·결제 등을 처음 상태로, 작업 조건은 ‘전체 조건’, 정렬은 ‘서비스 인기순’
+  // (처음 접속 화면은 기본 작업·단가순 그대로 — 초기화만 이 상태로 감)
   function resetAll() {
     var tab = state.tab, sub = state.sub;
     state = defaults();
-    state.tab = tab; state.sub = sub; state.sort = '';
+    state.tab = tab; state.sub = sub; state.task = tab === 'chat' ? '' : ALL_TASK; state.sort = 'pop';
     el.q.value = '';
     render();
     window.scrollTo(0, 0);

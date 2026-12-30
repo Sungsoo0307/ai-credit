@@ -127,6 +127,7 @@ table.main th.num, table.main td.num { text-align: right; font-variant-numeric: 
 .sorth { border: 0; background: transparent; padding: 0; font-weight: 700; cursor: pointer; color: inherit; display: inline-flex; gap: 4px; align-items: center; }
 .sorth:hover { text-decoration: underline; }
 .sorth .arrow { font-size: 11px; color: var(--accent); min-width: 10px; }
+.sorth .pop-mark { font-weight: 700; border: 1px solid currentColor; border-radius: 999px; padding: 0 5px; line-height: 1.4; }
 
 tr.r:hover > td { background: #fafbfd; }
 tr.r-excl > td, tr.r-norule > td { color: #3b424b; background: #fcfcfd; }
@@ -239,6 +240,25 @@ li .krw, dd .krw, p .krw, div > .krw, .sub .krw { display: inline; margin-left: 
 .pb-meta { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12.5px; color: rgba(255,255,255,.88); }
 .pb-meta a { color: #fff; font-weight: 600; }
 .pb-meta a:focus-visible, .pb-slide :focus-visible { outline-color: #fff; }
+/* 같은 서비스 행사 여러 건을 한 장에: 행사마다 칸을 나눔(넓은 화면은 옆으로, 휴대폰은 위아래) */
+.pb-n { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0; vertical-align: 5px;
+  padding: 1px 8px; border-radius: 999px; background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.45); }
+.pb-multi .pb-text { flex: 1 1 auto; }
+.pb-items { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; max-width: 980px; }
+.pb-item { min-width: 0; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.22); }
+.pb-ititle { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.pb-isum {
+  margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: rgba(255,255,255,.92);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.pb-item .pb-meta { margin-top: 4px; font-size: 12px; gap: 0 10px; }
+.pb-multi .pb-chk { display: none; }
+.pb-extra { display: none; }
+.pb-more { margin-top: 6px; border: 1px solid rgba(255,255,255,.6); background: rgba(255,255,255,.12); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; cursor: pointer; }
+.pb-listmode .pb-extra { display: block; }
+.pb-listmode .pb-more { display: none; }
+.pb-listmode .pb-chk { display: inline; }
+.pb-listmode .pb-isum { display: block; -webkit-line-clamp: unset; line-clamp: none; }
 .pb-note { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 /* 모두 보기: 넘김 없이 모든 행사를 내용 전체와 함께 세로로 */
 .pb-listmode .pb-track { flex-direction: column; gap: 8px; transform: none !important; }
@@ -265,6 +285,12 @@ li .krw, dd .krw, p .krw, div > .krw, .sub .krw { display: inline; margin-left: 
   .pb-title { font-size: 16px; }
   .pb-sum { -webkit-line-clamp: 3; line-clamp: 3; font-size: 13px; }
   .pb-meta { gap: 0 12px; }
+  .pb-items { grid-template-columns: 1fr; gap: 6px; }
+  .pb-item { padding: 5px 8px; }
+  .pb-ititle { font-size: 14px; }
+  /* 휴대폰: 합친 배너는 높이를 지키려고 행사별 제목·기간·출처만 보이고, 내용은 ‘모두 보기’에서 */
+  .pb-multi .pb-isum { display: none; }
+  .pb-listmode .pb-multi .pb-isum { display: block; -webkit-line-clamp: unset; line-clamp: none; }
 }
 @media (max-width: 480px) {
   .top h1 { font-size: 19px; }
