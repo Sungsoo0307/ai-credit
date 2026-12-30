@@ -59,12 +59,17 @@
   /* 원화 병기: data/fx.js 의 환율 하나로만 계산합니다(원화 값을 따로 저장하지 않음). 환율이 없거나 잘못되면 원화를 숨깁니다. */
   var FX = window.AI_FX;
   var FX_OK = !!(FX && isNum(FX.usdKrw) && FX.usdKrw > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(FX.date || '')));
+  /* 화면에 보이는 원화 값(반올림 후). 월 예산 판정도 이 값을 그대로 써서 화면 숫자와 판정이 어긋나지 않게 합니다. */
+  function krwShown(cents) {
+    var w = cents / 100 * FX.usdKrw;
+    return w < 10 ? Math.round(w * 10) / 10 : Math.round(w);
+  }
   function krwText(cents) {
     if (!FX_OK || !isNum(cents)) return '';
     var w = cents / 100 * FX.usdKrw;
     if (w < 1) return '₩1 미만';
-    if (w < 10) return '₩' + (Math.round(w * 10) / 10).toFixed(1);
-    return '₩' + group3(Math.round(w));
+    if (w < 10) return '₩' + krwShown(cents).toFixed(1);
+    return '₩' + group3(krwShown(cents));
   }
   function krw(cents) { var t = krwText(cents); return t ? '<span class="krw">≈' + t + '</span>' : ''; }
   function moneyK(f) { return fmtMoney(f) + krw(f.n / f.d); }
@@ -235,13 +240,11 @@
   function tag(kind, text) { var t = TAG[kind] || TAG.na; return '<span class="tag ' + t[1] + '">' + esc(text || t[0]) + '</span>'; }
   function stateTag(st) { return st === 'unavailable' ? tag('unavailable') : st === 'reference' ? tag('ref') : tag('unknown'); }
   function unitHead(p) { return (/^\d/.test(p.unit) ? p.unit : '1' + p.unit) + '당'; }
-  // 작업을 고르기 전 '1회당' 칸 제목: 이미지는 장, 영상은 편, 음성은 작업 단위가 여러 가지라 '단가'
   // 음성 탭은 '음성 합성 / 음악'을 먼저 고르므로 작업 이름 앞의 같은 말을 되풀이하지 않는다
   function profLabel(p) {
     var s = p.sub && SUB_LABEL[p.sub] ? SUB_LABEL[p.sub] + ' · ' : '';
     return s && p.label.indexOf(s) === 0 ? p.label.slice(s.length) : p.label;
   }
-  function tabUnitHead(tab) { return { chat: '1회당', image: '1장당', video: '1편당' }[tab] || '단가'; }
   function tabUnitPhrase(tab) { return { image: '1장당 비용', video: '1편당 비용' }[tab] || '작업 단위당 비용'; }
   function unitWord(rule) {
     if (rule.category === 'image') return '장';
@@ -542,6 +545,35 @@
   }
 
   /* ───────────────────────── ③ 필터 · ④ 정렬 ───────────────────────── */
+  /* 월 예산: 화면에 보이는 원화 환산 월 비용(연 결제는 월 환산액)이 예산 이하인 유료 요금제만 남깁니다(경계값 포함).
+   * 가격을 모르는 요금제(미확인·참고값·이 결제 방식 없음)는 예산을 고르면 숨기고 건수만 알립니다. 환율이 없으면 쓰지 않습니다. */
+  var BUDGET_PRESETS = [10000, 30000, 50000, 100000];
+  var BUDGET_MAX = 100000000;
+  function budgetOk(n) { return isNum(n) && n === Math.floor(n) && n >= 1 && n <= BUDGET_MAX; }
+  function budgetOf(st) { return FX_OK && budgetOk(st.budget) ? st.budget : 0; }
+  function budgetLabel(n) {
+    if (n >= 1e8 && n % 1e8 === 0) return group3(n / 1e8) + '억 원';
+    if (n >= 1e4 && n % 1e4 === 0) return group3(n / 1e4) + '만 원';
+    return group3(n) + '원';
+  }
+  function rowKrw(r) { return r.pi.status === 'ok' ? krwShown(r.pi.monthly.n / r.pi.monthly.d) : null; }
+  function budgetVerdict(r, B) {
+    if (r.pi.status === 'ok') return rowKrw(r) <= B ? 'in' : 'over';
+    return r.pi.status === 'unavailable' ? 'nobill' : 'unk';
+  }
+  function applyBudget(rows, B) {
+    if (!B) return { rows: rows, B: 0 };
+    var out = { rows: [], B: B, over: 0, unk: [], nobill: 0 };
+    rows.forEach(function (r) {
+      var v = budgetVerdict(r, B);
+      if (v === 'in') out.rows.push(r);
+      else if (v === 'over') out.over++;
+      else if (v === 'unk') out.unk.push(r);
+      else out.nobill++;
+    });
+    out.hidden = out.over + out.unk.length + out.nobill;
+    return out;
+  }
   function svcHay(svc) { return [svc.name].concat(svc.aliases).join(' '); }
   function rowHay(r) {
     if (r._hay != null) return r._hay;
@@ -657,7 +689,7 @@
   function taskOptions(st) {
     var tab = st.tab, sub = tab === 'audio' ? st.sub : null;
     return PROFILES.filter(function (p) { return p.category === tab && (tab !== 'audio' || p.sub === sub); }).map(function (p) {
-      var rows = computeRows(tab, sub, st.billing, p);
+      var rows = applyBudget(computeRows(tab, sub, st.billing, p), budgetOf(st)).rows;
       var n = uniq(rows.filter(function (r) { return r.up; }).map(function (r) { return r.svc.id; })).length, why = '';
       if (!n) {
         var cnt = {};
@@ -695,16 +727,21 @@
   function build(st) {
     var tab = st.tab, sub = tab === 'audio' ? st.sub : null, prof = hasTask(st) ? PROF[st.task] : null;
     var all = computeRows(tab, sub, st.billing, prof), q = norm(st.q);
-    var rows = q ? all.filter(function (r) { return rowHay(r).indexOf(q) >= 0; }) : all;
+    // 검색 → 월 예산 순으로 거른다. 요약 카드·최저 표시·건수·제외 사유는 모두 예산 안의 행(rows)으로 계산
+    var hit = q ? all.filter(function (r) { return rowHay(r).indexOf(q) >= 0; }) : all;
+    var bud = applyBudget(hit, budgetOf(st)), rows = bud.rows;
     var shown = st.only ? rows.filter(function (r) { return complete(r, !!prof); }) : rows.slice();
     sortRows(shown, st.sort, !!prof);
-    var m = { tab: tab, sub: sub, prof: prof, billing: st.billing, all: all, rows: rows, shown: shown, q: q, free: freeRows(tab, sub, q) };
+    var m = { tab: tab, sub: sub, prof: prof, billing: st.billing, all: all, hit: hit, bud: bud, rows: rows, shown: shown, q: q, free: freeRows(tab, sub, q) };
     m.cards = makeCards(m);
     m.excl = exclusions(m);
-    m.other = (q && !rows.length) ? otherTabs(q, st) : [];
+    m.other = (q && !hit.length) ? otherTabs(q, st) : [];
     m.byKey = {};
     rows.forEach(function (r) { m.byKey[r.key] = r; });
     m.diff = diffLabels(all);
+    // 예산 안에 아무것도 없을 때 알려 줄, 이 조건(검색 포함)에서 가장 싼 월 비용
+    m.cheapest = null;
+    hit.forEach(function (r) { if (r.pi.status === 'ok' && (!m.cheapest || cmpFrac(r.pi.monthly, m.cheapest.pi.monthly) < 0)) m.cheapest = r; });
     return m;
   }
   /* 접힌 줄에는 부가 설정(작업·종류·해상도 등)을 보이지 않는다. 다만 같은 요금제·같은 모델 이름의 줄이 여럿이면
@@ -745,8 +782,10 @@
   function hasTask(st) { return !!st.task && st.task !== ALL_TASK; }
   function defaultSort(st) { return hasTask(st) ? 'unit-asc' : 'cost-asc'; }
   function defaults() {
-    return { tab: 'chat', sub: 'tts', billing: 'monthly', task: '', sort: 'cost-asc', q: '', only: false, open: [], free: false, excl: false, basis: false };
+    return { tab: 'chat', sub: 'tts', billing: 'monthly', task: '', sort: 'cost-asc', q: '', budget: 0, only: false, open: [], free: false, excl: false, basis: false };
   }
+  // 주소의 월 예산: 1 ~ 1억 사이의 정수(원)만 읽고, 그 밖의 값은 무시(= 전체)
+  function parseBudget(v) { return /^\d{1,9}$/.test(v) && budgetOk(+v) ? +v : 0; }
   function parseHash() {
     var st = defaults(), h = (location.hash || '').replace(/^#/, '');
     st.sort = ''; // 주소에 정렬이 없으면 작업 유무에 맞는 기본 정렬(sanitize)을 쓴다 — hashString이 기본 정렬을 생략하므로
@@ -760,6 +799,7 @@
       else if (k === 'task') st.task = v;
       else if (k === 'sort') st.sort = v;
       else if (k === 'q') st.q = v;
+      else if (k === 'budget') st.budget = parseBudget(v);
       else if (k === 'only') st.only = v === '1';
       else if (k === 'free') st.free = v === '1';
       else if (k === 'excl') st.excl = v === '1';
@@ -777,6 +817,7 @@
     if (!SORTS[st.sort] || (!hasTask(st) && /^(unit|qty)/.test(st.sort))) st.sort = defaultSort(st);
     if (typeof st.q !== 'string') st.q = '';
     if (st.q.length > 100) st.q = st.q.slice(0, 100);
+    if (!budgetOk(st.budget)) st.budget = 0;
     st.open = uniq(arr(st.open).filter(function (x) { return typeof x === 'string' && x; })).slice(0, 30);
   }
   function hashString(st) {
@@ -787,6 +828,7 @@
     if (st.task && st.task !== defaultTask(st.tab, st.sub)) parts.push('task=' + encodeURIComponent(st.task));
     if (st.sort !== defaultSort(st)) parts.push('sort=' + st.sort);
     if (st.q) parts.push('q=' + encodeURIComponent(st.q));
+    if (st.budget) parts.push('budget=' + st.budget);
     if (st.only) parts.push('only=1');
     if (st.open.length) parts.push('open=' + st.open.map(encodeURIComponent).join(','));
     if (st.free) parts.push('free=1');
@@ -815,9 +857,13 @@
   var el = {};
   ['basisBtn', 'basisPanel', 'basisData', 'tabs', 'panel', 'billing', 'subBar', 'q', 'task', 'sort', 'reset', 'condLine', 'cards', 'noteText',
     'exclBtn', 'exclPanel', 'results', 'resultCount', 'onlyCmp', 'tableWrap', 'thead', 'tbody', 'empty', 'free', 'freeCount', 'freeBtn',
-    'freeBody', 'meta', 'live', 'promos', 'fxBadge'].forEach(function (id) { el[id] = document.getElementById(id); });
+    'freeBody', 'meta', 'live', 'promos', 'fxBadge', 'budget', 'budgetCustom', 'budgetInput', 'budgetMsg', 'budgetNote'].forEach(function (id) { el[id] = document.getElementById(id); });
 
   var state = parseHash(), model = null, lastTaskHtml = '', lastSortHtml = '';
+  // 월 예산 ‘직접 입력’ 칸: 입력 중인 글자와 안내는 화면에만 두고, 올바른 금액만 state.budget(주소)에 넣는다
+  var budgetCustom = false, budgetErr = '';
+  function syncBudgetMode() { budgetCustom = !!state.budget && BUDGET_PRESETS.indexOf(state.budget) < 0; budgetErr = ''; }
+  syncBudgetMode();
 
   function linkHtml(url, text) {
     return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(text) + '&nbsp;↗<span class="sr-only">(새 창)</span></a>';
@@ -1067,7 +1113,7 @@
     return '<span class="sub">—</span>';
   }
   function safeId(k) { return 'd-' + String(k).replace(/[^A-Za-z0-9_-]/g, '_'); }
-  function rowHtml(r, bestKeys, joint) {
+  function rowHtml(r, bestKeys, joint, showUnit, ncol) {
     var open = state.open.indexOf(r.key) >= 0, did = safeId(r.key), best = own(bestKeys, r.key);
     var name = '<span class="svc">' + esc(r.svc.name) + '</span> ' + esc(r.plan.name) +
       (own(PROMO_SVC, r.svc.id) ? ' <span class="promo-badge" title="이 서비스는 진행 중인 행사가 있습니다(맨 위 행사 배너 참고)">행사 중</span>' : '');
@@ -1082,9 +1128,9 @@
     h += '<td class="num c-cost">' + costCell(r) + '</td>';
     h += '<td class="c-pool">' + poolCell(r) + '</td>';
     h += '<td class="num c-qty">' + qtyCell(r) + '</td>';
-    h += '<td class="num c-unit">' + unitCell(r, best, joint) + '</td>';
+    if (showUnit) h += '<td class="num c-unit">' + unitCell(r, best, joint) + '</td>';
     h += '<td class="c-date">' + (r.checkedAt ? esc(r.checkedAt) : tag('unknown')) + '</td></tr>';
-    h += '<tr class="detail" id="' + did + '"' + (open ? '' : ' hidden') + '><td colspan="6">' + (open ? detailHtml(r) : '') + '</td></tr>';
+    h += '<tr class="detail" id="' + did + '"' + (open ? '' : ' hidden') + '><td colspan="' + ncol + '">' + (open ? detailHtml(r) : '') + '</td></tr>';
     return h;
   }
 
@@ -1133,11 +1179,45 @@
     bits.push(esc(BILL_LABEL[state.billing]));
     bits.push(esc(sortLabel(state.sort, model.prof)));
     if (state.q.trim()) bits.push('검색 ‘' + esc(state.q.trim()) + '’');
+    var B = model.bud.B;
+    if (B) bits.push('<strong>월 예산 ' + esc(budgetLabel(B)) + ' 이하</strong>');
     if (state.only) bits.push('비교 가능만');
     el.condLine.innerHTML = bits.join(' · ');
+    renderBudget();
     el.noteText.textContent = state.tab === 'chat' ? '채팅은 월 비용과 공개된 사용 한도만 비교합니다.'
       : model.prof ? '유료 기본량을 이 작업에 전부 쓸 때의 비용입니다.'
       : '작업을 고르면 유료 기본량을 그 작업에 전부 쓸 때의 ' + tabUnitPhrase(state.tab) + '을 계산합니다.';
+  }
+
+  function renderBudget() {
+    var B = model.bud.B, sel = el.budget;
+    if (!FX_OK) {
+      // 환율이 없으면 원화 기준을 만들 수 없어 필터를 끈다(주소의 예산 값은 그대로 두어 환율이 돌아오면 다시 적용)
+      sel.disabled = true; sel.value = ''; el.budgetCustom.hidden = true;
+      el.budgetNote.hidden = false;
+      el.budgetNote.className = 'budget-note warn';
+      el.budgetNote.textContent = '환율 정보(data/fx.js)를 불러오지 못해 원화 기준 월 예산 필터를 쓸 수 없습니다. 모든 요금제를 보여 줍니다.';
+      return;
+    }
+    sel.disabled = false;
+    sel.value = budgetCustom ? 'custom' : (state.budget ? String(state.budget) : '');
+    el.budgetCustom.hidden = !budgetCustom;
+    if (budgetCustom && document.activeElement !== el.budgetInput) el.budgetInput.value = state.budget ? String(state.budget) : '';
+    el.budgetInput.setAttribute('aria-invalid', budgetErr ? 'true' : 'false');
+    el.budgetMsg.textContent = budgetCustom ? (budgetErr || (B ? '' : '금액을 입력하면 적용됩니다')) : '';
+    el.budgetMsg.className = 'f-msg' + (budgetErr ? ' err' : '');
+    if (!B) { el.budgetNote.hidden = true; el.budgetNote.innerHTML = ''; return; }
+    var bd = model.bud, hid = [];
+    if (bd.over) hid.push('예산 초과 ' + bd.over + '건');
+    if (bd.unk.length) hid.push('가격 미확인 ' + bd.unk.length + '건');
+    if (bd.nobill) hid.push((state.billing === 'annual' ? '연 결제 미제공 ' : '이 결제 방식 없음 ') + bd.nobill + '건');
+    var h = '<b>월 예산 ' + esc(budgetLabel(B)) + ' 이하 적용 중</b> — 화면의 원화 월 비용(≈₩) 기준, ' + esc(budgetLabel(B)) + '도 포함. ' +
+      (hid.length ? '예산으로 숨긴 항목: ' + hid.join(' · ') + '.' : '예산으로 숨긴 항목 없음.') +
+      (state.billing === 'annual' ? ' <span class="annual">연 결제는 월 환산액으로 거릅니다. 실제로는 1년치를 한 번에 냅니다.</span>' : '') +
+      ' 무료·체험은 예산과 관계없이 그대로 보입니다. <button type="button" class="btn btn-link" data-act="budget-all">예산 전체로 보기</button>';
+    el.budgetNote.className = 'budget-note';
+    el.budgetNote.innerHTML = h;
+    el.budgetNote.hidden = false;
   }
 
   function namesOf(rows, withModel) {
@@ -1146,7 +1226,8 @@
     return esc(shown) + (list.length > 3 ? ' 외 ' + (list.length - 3) + '건' : '');
   }
   function renderCards() {
-    var c = model.cards, p = model.prof, h = '';
+    var c = model.cards, p = model.prof, h = '', B = model.bud.B;
+    var inB = B ? '<p class="cs budget-in">월 예산 ' + esc(budgetLabel(B)) + ' 이하 안에서</p>' : '';
     h += '<section class="card" aria-labelledby="c1t">';
     if (c.unit.mode === 'chat') {
       h += '<h3 id="c1t">사용 제한 보기</h3><p class="cv">메시지당 비용 없음</p><p class="cs muted">채팅 요금제는 5시간·주간 한도처럼 수치가 공개되지 않아 1회당 비용을 계산하지 않습니다.</p><button type="button" class="btn" data-act="goto-table">표에서 한도 보기</button>';
@@ -1162,8 +1243,9 @@
       } else {
         h += '<h3 id="c1t">' + esc(p.short) + ' 최저가</h3><p class="cv">비교 가능한 단가 없음</p><p class="cs muted">‘비교 제외 사유’에서 이유를 볼 수 있습니다.</p>';
       }
+      h += inB;
     }
-    h += '</section><section class="card" aria-labelledby="c2t"><h3 id="c2t">월 비용 최저</h3>';
+    h += '</section><section class="card" aria-labelledby="c2t"><h3 id="c2t">월 비용 최저</h3>' + inB;
     if (c.cost.min) {
       var b0 = c.cost.best[0];
       h += '<p class="cs">' + (c.cost.best.length > 1 ? '<b>공동 최저</b> ' : '') + namesOf(c.cost.best, false) + '</p>' +
@@ -1191,6 +1273,20 @@
     h += g.length ? '<ul>' + g.map(function (x) {
       return '<li><b>' + esc(x.svc.name) + '</b> ' + esc(uniq(x.plans).join('·')) + (x.what ? ' — ' + esc(x.what) : '') + ': ' + esc(x.reason) + '</li>';
     }).join('') + '</ul>' : '<p>제외된 항목이 없습니다.</p>';
+    var bd = model.bud;
+    if (bd.B && bd.hidden) {
+      h += '<p><b>월 예산 ' + esc(budgetLabel(bd.B)) + ' 이하로 숨긴 항목 ' + bd.hidden + '건</b> — 위 목록과 요약 카드에는 넣지 않았습니다.</p><ul>';
+      if (bd.over) h += '<li>예산 초과(원화 월 비용이 ' + esc(budgetLabel(bd.B)) + '보다 큼) ' + bd.over + '건</li>';
+      if (bd.nobill) h += '<li>' + (model.billing === 'annual' ? '연 결제 미제공' : '이 결제 방식 없음') + ' ' + bd.nobill + '건</li>';
+      var ug = [], ui = {};
+      bd.unk.forEach(function (r) {
+        var k = r.svc.id;
+        if (!own(ui, k)) { ui[k] = ug.length; ug.push({ svc: r.svc, plans: [] }); }
+        ug[ui[k]].plans.push(r.plan.name);
+      });
+      ug.forEach(function (x) { h += '<li><b>' + esc(x.svc.name) + '</b> ' + esc(uniq(x.plans).join('·')) + ': 가격 미확인이라 예산과 비교할 수 없어 숨김</li>'; });
+      h += '</ul>';
+    }
     el.exclPanel.innerHTML = h;
   }
 
@@ -1201,9 +1297,12 @@
       { key: 'cost', label: state.billing === 'annual' ? '월 비용 (월 환산)' : '월 비용', cls: 'num c-cost' },
       { key: null, label: chat ? '사용 한도 / 주기' : '기본량 / 주기', cls: 'c-pool' },
       { key: p ? 'qty' : null, label: '완성 수량', cls: 'num c-qty' },
-      { key: p ? 'unit' : null, label: p ? unitHead(p) : tabUnitHead(state.tab), cls: 'num c-unit' },
+      // 작업을 고르지 않았으면(‘전체 조건’·채팅) 단가 칸이 모두 ‘작업 선택 필요’·‘해당 없음’이라 칸째 숨긴다
+      p ? { key: 'unit', label: unitHead(p), cls: 'num c-unit' } : null,
       { key: 'date', label: '확인일', cls: 'c-date' }
-    ];
+    ].filter(Boolean);
+    var showUnit = !!p;
+    document.getElementById('tbl').classList.toggle('no-unit', !showUnit);
     var popOn = cur[0] === 'pop';
     el.thead.innerHTML = '<tr>' + cols.map(function (c) {
       var on = c.key && cur[0] === c.key;
@@ -1219,23 +1318,31 @@
       model.cards.unit.best.forEach(function (r) { bestKeys[r.key] = 1; });
       joint = model.cards.unit.best.length > 1;
     }
-    el.tbody.innerHTML = model.shown.map(function (r) { return rowHtml(r, bestKeys, joint); }).join('');
-    var nCmp = model.rows.filter(function (r) { return complete(r, !!p); }).length;
-    el.resultCount.textContent = model.shown.length + '건' + (p ? ' · ' + unitHead(p) + ' 비용 계산 ' + nCmp + '건' : ' · 가격 확인 ' + nCmp + '건');
+    el.tbody.innerHTML = model.shown.map(function (r) { return rowHtml(r, bestKeys, joint, showUnit, cols.length); }).join('');
+    var nCmp = model.rows.filter(function (r) { return complete(r, !!p); }).length, B = model.bud.B;
+    el.resultCount.textContent = model.shown.length + '건' + (p ? ' · ' + unitHead(p) + ' 비용 계산 ' + nCmp + '건' : ' · 가격 확인 ' + nCmp + '건') +
+      (B ? ' · 월 예산 ' + budgetLabel(B) + ' 이하' : '');
     el.tableWrap.hidden = !model.shown.length;
     if (!model.shown.length) {
       var e = '';
-      if (!model.rows.length && model.q) {
+      if (!model.hit.length && model.q) {
         e += '<p><b>검색 결과가 없습니다</b> — ‘' + esc(state.q.trim()) + '’와 일치하는 ' + esc(TAB_LABEL[state.tab]) + ' 요금제가 없습니다.</p>';
         if (model.other.length) e += '<p>다른 탭에서 찾기: ' + model.other.map(function (o) {
           return '<button type="button" class="btn" data-act="goto-tab" data-tab="' + o.tab + '" data-sub="' + (o.sub || '') + '">' + esc(TAB_LABEL[o.tab] + (o.sub ? ' · ' + SUB_LABEL[o.sub] : '')) + ' ' + o.n + '곳</button>';
         }).join('') + '</p>';
+      } else if (B && !model.rows.length) {
+        var c = model.cheapest;
+        e += '<p><b>월 예산 ' + esc(budgetLabel(B)) + ' 이하인 유료 요금제가 없습니다</b> — ' +
+          (c ? (model.q ? '이 검색 조건에서' : '이 탭에서') + ' 가장 싼 요금제는 ' + esc(c.svc.name + ' · ' + c.plan.name) + ' 월 ' + fmtMoney(c.pi.monthly) + ' (≈' + krwText(c.pi.monthly.n / c.pi.monthly.d) + ')입니다.'
+            : '가격이 확인된 요금제가 없습니다.') + '</p>';
       } else e += '<p><b>비교 가능한 행이 없습니다</b> — ‘비교 가능만’을 끄면 제외 사유와 함께 모든 행을 볼 수 있습니다.</p>';
+      if (B) e += '<button type="button" class="btn" data-act="budget-all">예산 전체로 보기</button>';
       e += '<button type="button" class="btn" data-act="reset">초기화</button>';
       el.empty.innerHTML = e;
       el.empty.hidden = false;
     } else { el.empty.hidden = true; el.empty.innerHTML = ''; }
-    el.live.textContent = '결과 ' + model.shown.length + '건';
+    // 화면 읽기 프로그램: 결과 수와 지금 적용된 예산·숨긴 건수를 함께 알림
+    el.live.textContent = '결과 ' + model.shown.length + '건' + (B ? ', 월 예산 ' + budgetLabel(B) + ' 이하' + (model.bud.hidden ? ', 예산으로 숨긴 ' + model.bud.hidden + '건' : '') : '');
   }
 
   function renderFree() {
@@ -1539,6 +1646,7 @@
     var tab = state.tab, sub = state.sub;
     state = defaults();
     state.tab = tab; state.sub = sub; state.task = tab === 'chat' ? '' : ALL_TASK; state.sort = 'pop';
+    syncBudgetMode(); // 월 예산도 ‘전체’로
     el.q.value = '';
     render();
     window.scrollTo(0, 0);
@@ -1579,6 +1687,35 @@
     render();
   });
   el.sort.addEventListener('change', function () { state.sort = el.sort.value; render(); });
+  el.budget.addEventListener('change', function () {
+    var v = el.budget.value;
+    budgetErr = '';
+    state.open = [];
+    if (v === 'custom') {
+      // 직접 입력: 지금 예산을 칸에 그대로 넣어 두고(바로 고칠 수 있게) 입력 칸으로 이동
+      budgetCustom = true;
+      el.budgetInput.value = state.budget ? String(state.budget) : '';
+      render();
+      el.budgetInput.focus();
+      return;
+    }
+    budgetCustom = false;
+    state.budget = parseBudget(v);
+    render();
+  });
+  // 직접 입력: 쉼표·공백·‘원’은 무시. 빈 값·0·숫자가 아닌 글자·1억 원 초과는 적용하지 않고(= 전체) 이유를 칸 옆에 보인다
+  el.budgetInput.addEventListener('input', function () {
+    var s = el.budgetInput.value.replace(/[\s,원₩]/g, '');
+    budgetErr = '';
+    if (!s) state.budget = 0;
+    else if (!/^\d+$/.test(s)) { state.budget = 0; budgetErr = '숫자만 입력하세요'; }
+    else if (s.length > 9 || +s > BUDGET_MAX) { state.budget = 0; budgetErr = '1억 원 이하로 입력하세요'; }
+    else if (+s < 1) { state.budget = 0; budgetErr = '1원 이상 입력하세요'; }
+    else state.budget = +s;
+    state.open = [];
+    render();
+  });
+  el.budgetInput.addEventListener('blur', function () { if (!budgetErr) renderBudget(); });
   el.onlyCmp.addEventListener('change', function () { state.only = el.onlyCmp.checked; render(); });
   el.thead.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-sort]') : null;
@@ -1611,7 +1748,11 @@
     if (!b) return;
     var act = b.getAttribute('data-act');
     if (act === 'reset') resetAll();
-    else if (act === 'show-free') {
+    else if (act === 'budget-all') {
+      state.budget = 0; budgetCustom = false; budgetErr = ''; state.open = [];
+      render();
+      el.budget.focus();
+    } else if (act === 'show-free') {
       state.free = true; renderFree(); writeHash();
       el.free.scrollIntoView({ block: 'start' }); el.free.focus({ preventScroll: true });
     } else if (act === 'focus-task') el.task.focus();
@@ -1637,6 +1778,7 @@
     lastHash = cur;
     if (cur && cur.indexOf('=') < 0) { flushHash(); return; } // 쪽 안 이동(#results 등)은 화면 상태로 읽지 않고 주소만 되돌림
     state = parseHash(); lastTaskHtml = ''; lastSortHtml = '';
+    syncBudgetMode();
     render();
   });
 

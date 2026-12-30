@@ -90,6 +90,21 @@ a:hover { text-decoration-thickness: 2px; }
 .f-sel select:disabled { color: var(--muted); background: var(--soft); }
 .cond { margin: 8px 0 10px; color: var(--muted); }
 .cond strong { color: var(--fg); }
+/* 월 예산 */
+.f-budget { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; max-width: 100%; }
+.f-custom { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.f-amount { display: inline-flex; align-items: center; gap: 6px; }
+.f-amount input { width: 120px; border: 1px solid #b9c1cb; border-radius: 6px; padding: 5px 8px; background: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+.f-amount input[aria-invalid="true"] { border-color: var(--nc); }
+.f-unit { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.f-msg { font-size: 12.5px; color: var(--muted); }
+.f-msg:empty { display: none; }
+.f-msg.err { color: var(--nc); font-weight: 600; }
+.budget-note { margin: -4px 0 10px; padding: 6px 10px; border-radius: 6px; background: var(--accent-soft); border: 1px solid #c9d8f5; font-size: 13px; }
+.budget-note.warn { background: var(--unk-bg); border-color: #f0d9a8; color: var(--unk); }
+.budget-note .annual { color: var(--unk); font-weight: 600; }
+.budget-note .btn-link { padding: 0 4px; }
+.card .budget-in { color: var(--accent); font-weight: 600; }
 
 /* 요약 카드 */
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -124,6 +139,13 @@ table.main th.num, table.main td.num { text-align: right; font-variant-numeric: 
 .c-qty { width: 13%; }
 .c-unit { width: 12%; }
 .c-date { width: 9%; white-space: nowrap; }
+/* 작업을 고르지 않아 단가 칸을 숨긴 표: 남은 칸에 폭을 나눠 줌 */
+table.main.no-unit { min-width: 820px; }
+.no-unit .c-name { width: 33%; }
+.no-unit .c-cost { width: 18%; }
+.no-unit .c-pool { width: 23%; }
+.no-unit .c-qty { width: 15%; }
+.no-unit .c-date { width: 11%; }
 .sorth { border: 0; background: transparent; padding: 0; font-weight: 700; cursor: pointer; color: inherit; display: inline-flex; gap: 4px; align-items: center; }
 .sorth:hover { text-decoration: underline; }
 .sorth .arrow { font-size: 11px; color: var(--accent); min-width: 10px; }
